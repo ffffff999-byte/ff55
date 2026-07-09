@@ -399,7 +399,7 @@ footer a{color:#fff;text-decoration:underline;}
   <div class="no-print" style="margin-top:8px;opacity:.7;font-size:11.5px;">مكتبة د/فواز الرقمية — تعمل بالكامل محليًا دون اتصال بالإنترنت</div>
 </footer>
 
-<!-- ===== Admin Login Modal (Supabase Auth) ===== -->
+<!-- ===== Admin Login Modal (Firebase Auth) ===== -->
 <div class="modal-overlay" id="adminPinModal">
   <div class="modal" style="max-width:380px;text-align:center;">
     <button class="close-x" onclick="closeModal('adminPinModal')">✖</button>
@@ -497,7 +497,7 @@ footer a{color:#fff;text-decoration:underline;}
 
     <div id="adminTab_data" style="display:none;">
       <p class="hint">
-        بياناتك الآن محفوظة في قاعدة بيانات حقيقية على الإنترنت (Supabase). أي إضافة أو تعديل تسويه
+        بياناتك الآن محفوظة في قاعدة بيانات حقيقية على الإنترنت (Firebase). أي إضافة أو تعديل تسويه
         يظهر فورًا لكل زائر، من أي جهاز، بدون أي خطوة نشر يدوية.
       </p>
       <div class="modal-actions" style="justify-content:flex-start;">
@@ -582,14 +582,24 @@ https://t.me/TAqhjT3MFVE1Yzk0/123"></textarea>
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 /* ==========================================================
-   الاتصال بقاعدة بيانات Supabase
+   الاتصال بقاعدة بيانات Firebase
    ========================================================== */
-const SUPABASE_URL = 'https://esfzugjthkpckuhivjln.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_HtjG2pR2L56rDX-C6BQnSg_RYHcoNM8';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const firebaseConfig = {
+  apiKey: "AIzaSyBEgJRy1mwCkmduF9zQfTmOdO8J43MBWiI",
+  authDomain: "fawaz-205df.firebaseapp.com",
+  projectId: "fawaz-205df",
+  storageBucket: "fawaz-205df.firebasestorage.app",
+  messagingSenderId: "853907485015",
+  appId: "1:853907485015:web:211529698a8d503f9a4e12"
+};
+firebase.initializeApp(firebaseConfig);
+const fbAuth = firebase.auth();
+const fbDb = firebase.firestore();
 
 /* ==========================================================
    مكتبة د/فواز الرقمية — منطق التطبيق بالكامل (Vanilla JS)
@@ -625,7 +635,7 @@ let demoItems = [
 function daysAgo(n){const d=new Date();d.setDate(d.getDate()-n);return d.toISOString().slice(0,10);}
 function uid(){return 'id_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 
-/* ---------- تحويل بين شكل بيانات الواجهة وشكل جدول Supabase ---------- */
+/* ---------- تحويل بين شكل بيانات الواجهة وشكل مستند Firestore ---------- */
 function mapRowToItem(row){
   return {
     id: row.id, type: row.type, title: row.title, desc: row.description || '',
@@ -642,32 +652,36 @@ function mapItemToRow(item){
   };
 }
 
-/* كتالوج المنصة الآن يعيش في قاعدة بيانات حقيقية (Supabase) — كل زائر يقرأ نفس البيانات
+/* كتالوج المنصة الآن يعيش في قاعدة بيانات حقيقية (Firebase Firestore) — كل زائر يقرأ نفس البيانات
    لحظيًا من نفس المصدر، بدون أي حاجة لملفات نشر أو نسخ محلية متجمدة. */
 async function fetchItemsFromDB(){
   try{
-    const {data, error} = await sb.from('library_items').select('*').order('created_at',{ascending:false});
-    if(error) throw error;
-    return data.map(mapRowToItem);
+    const snap = await fbDb.collection('library_items').orderBy('created_at','desc').get();
+    return snap.docs.map(doc => mapRowToItem(doc.data()));
   }catch(e){
     console.error('تعذر جلب العناصر من القاعدة', e);
     return null;
   }
 }
 async function insertItemToDB(item){
-  const {error} = await sb.from('library_items').insert(mapItemToRow(item));
-  if(error) console.error(error);
-  return !error;
+  try{
+    const row = mapItemToRow(item);
+    row.created_at = firebase.firestore.FieldValue.serverTimestamp();
+    await fbDb.collection('library_items').doc(item.id).set(row);
+    return true;
+  }catch(e){ console.error(e); return false; }
 }
 async function updateItemInDB(item){
-  const {error} = await sb.from('library_items').update(mapItemToRow(item)).eq('id', item.id);
-  if(error) console.error(error);
-  return !error;
+  try{
+    await fbDb.collection('library_items').doc(item.id).set(mapItemToRow(item), {merge:true});
+    return true;
+  }catch(e){ console.error(e); return false; }
 }
 async function deleteItemFromDB(id){
-  const {error} = await sb.from('library_items').delete().eq('id', id);
-  if(error) console.error(error);
-  return !error;
+  try{
+    await fbDb.collection('library_items').doc(id).delete();
+    return true;
+  }catch(e){ console.error(e); return false; }
 }
 
 /* تطبيق تفضيلات الزائر الشخصية (المفضلة وعدد الاستخدام) فوق الكتالوج دون التأثير على القاعدة */
@@ -1075,13 +1089,12 @@ function analyzeQuickAdd(){
   toast('✅ تم الاستخراج — راجع البيانات ثم اضغط حفظ');
 }
 
-/* ---------- admin login (Supabase Auth) ---------- */
+/* ---------- admin login (Firebase Auth) ---------- */
 let currentSession = null;
 
 async function requestAdminAccess(){
-  const {data:{session}} = await sb.auth.getSession();
-  if(session){
-    currentSession = session;
+  if(fbAuth.currentUser){
+    currentSession = {user:{email: fbAuth.currentUser.email}};
     openAdmin();
     return;
   }
@@ -1095,18 +1108,18 @@ async function checkAdminPin(){
   const email = document.getElementById('adminEmailInput').value.trim();
   const password = document.getElementById('adminPinInput').value;
   if(!email || !password){ toast('⚠️ أدخل البريد وكلمة المرور'); return; }
-  const {data, error} = await sb.auth.signInWithPassword({email, password});
-  if(error){
+  try{
+    const cred = await fbAuth.signInWithEmailAndPassword(email, password);
+    currentSession = {user:{email: cred.user.email}};
+    document.getElementById('adminLoginError').style.display='none';
+    closeModal('adminPinModal');
+    openAdmin();
+  }catch(e){
     document.getElementById('adminLoginError').style.display='block';
-    return;
   }
-  currentSession = data.session;
-  document.getElementById('adminLoginError').style.display='none';
-  closeModal('adminPinModal');
-  openAdmin();
 }
 async function signOutAdmin(){
-  await sb.auth.signOut();
+  await fbAuth.signOut();
   currentSession = null;
   closeModal('adminModal');
   toast('🚪 تم تسجيل الخروج');
@@ -1185,7 +1198,7 @@ async function importJSON(evt){
         toast('⏳ جارٍ إضافة ' + data.items.length + ' عنصر إلى قاعدة البيانات...');
         for(const it of data.items){
           if(!it.id) it.id = uid();
-          await sb.from('library_items').upsert(mapItemToRow(it));
+          await fbDb.collection('library_items').doc(it.id).set(mapItemToRow(it), {merge:true});
         }
         const fresh = await fetchItemsFromDB();
         if(fresh) ITEMS = applyPersonalOverlay(fresh);
@@ -1277,8 +1290,8 @@ async function bootFromDB(){
 bootFromDB();
 
 // إبقاء الواجهة متزامنة مع تسجيل الدخول/الخروج
-sb.auth.onAuthStateChange((event, session)=>{
-  currentSession = session;
+fbAuth.onAuthStateChanged((user)=>{
+  currentSession = user ? {user:{email:user.email}} : null;
 });
 </script>
 </body>
